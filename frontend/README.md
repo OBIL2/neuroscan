@@ -27,7 +27,12 @@ It runs at http://localhost:5173. The backend must be running too (see `../backe
 
 All the API links, example responses and React code are in **`../backend/README.md`, section 3**.
 
-API base URL: `http://localhost:8000/api`
+API base URL: `http://localhost:8000/api` locally. Online, it's the Render address.
+
+Write it like this, so the same code works in both places:
+```js
+const API = import.meta.env.VITE_API_URL || "http://localhost:8000/api";
+```
 
 ## Pages to build
 
@@ -37,3 +42,19 @@ API base URL: `http://localhost:8000/api`
 - [ ] History: list of past scans (date, thumbnail, type, confidence); click one to reopen it; delete button
 - [ ] Log out
 - [ ] Disclaimer on the result page: "Screening aid only. Not a medical diagnosis."
+
+## Deploying for free (Vercel)
+
+1. Sign up at **vercel.com** with your GitHub account.
+2. Click **Add New → Project** and import the **neuroscan** repo.
+3. Set **Root Directory** to `frontend`. Vercel detects Vite automatically.
+4. Under **Environment Variables**, add `VITE_API_URL` = `https://<backend>.onrender.com/api` (Obil has the address).
+5. Click **Deploy**. You get a link like `https://neuroscan.vercel.app`.
+6. Send that link to Obil. He adds it to `CORS_ALLOWED_ORIGINS` on Render, or the browser will block the API calls.
+
+If you use React Router, add a `vercel.json` file in `frontend/` so that refreshing a page doesn't show a 404:
+```json
+{ "rewrites": [{ "source": "/(.*)", "destination": "/" }] }
+```
+
+Every time you upload new files to `frontend/` on GitHub, Vercel redeploys automatically.

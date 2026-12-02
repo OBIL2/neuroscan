@@ -1,11 +1,17 @@
+import uuid
+
 from django.conf import settings
 from django.db import models
 
 
 class Scan(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="scans")
-    original = models.ImageField(upload_to="scans/original/")
-    heatmap = models.ImageField(upload_to="scans/heatmap/")
+    # Images are stored in the database (free hosts wipe their disk on restart).
+    original_jpg = models.BinaryField(default=b"")
+    heatmap_jpg = models.BinaryField(default=b"")
+    # Random key in the image URLs, so <img src> works without a login header
+    # but nobody can guess another user's image links.
+    image_key = models.UUIDField(default=uuid.uuid4, editable=False)
     status = models.CharField(max_length=20)
     prediction = models.CharField(max_length=30)
     confidence = models.FloatField()

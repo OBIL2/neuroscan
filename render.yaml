@@ -1,0 +1,32 @@
+# Render Blueprint: free web service (Django API) + free Postgres database.
+# In Render: New > Blueprint > pick this repo. Fill in the values marked "sync: false".
+databases:
+  - name: neuroscan-db
+    plan: free
+    databaseName: neuroscan
+    user: neuroscan
+
+services:
+  - type: web
+    name: neuroscan-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput
+    startCommand: python manage.py migrate --noinput && python manage.py ensure_admin && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 1 --threads 2 --timeout 120
+    healthCheckPath: /api/health/
+    envVars:
+      - key: DEBUG
+        value: "0"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: neuroscan-db
+          property: connectionString
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: ADMIN_USERNAME
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false

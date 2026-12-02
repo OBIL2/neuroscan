@@ -1,18 +1,25 @@
-"""Runs neuro_model.h5 on an uploaded MRI and builds the Grad-CAM heatmap.
+"""Runs our brain-tumor model on an uploaded MRI and builds the Grad-CAM heatmap.
 
-Settings copied from the old Streamlit app (app.py) and training notebook:
+Lightweight version for deployment: no TensorFlow needed.
+  - vgg16_features.tflite: VGG16 up to block5_conv3 (run with ai-edge-litert)
+  - head.npz:              classifier head weights (run with numpy)
+Both are exported from neuro_model.h5 by tools/export_lite.py.
+
+Settings from the old Streamlit app and training notebook:
 224x224 RGB input, pixels / 255, class order from flow_from_directory.
 """
+import threading
 from pathlib import Path
 
 import cv2
 import numpy as np
-import tensorflow as tf
+from ai_edge_litert.interpreter import Interpreter
 
-MODEL_PATH = Path(__file__).parent / "neuro_model.h5"
+ML_DIR = Path(__file__).parent
 IMG_SIZE = (224, 224)
 CLASSES = ["Glioma", "Meningioma", "No Tumor", "Pituitary Tumor"]
 CONFIDENCE_THRESHOLD = 0.60
+MAX_SAVED_SIDE = 512  # stored images are resized to keep the database small
 
 CLASS_INFO = {
     "Glioma": "A tumor originating from glial cells. Requires immediate specialist review.",
@@ -21,28 +28,69 @@ CLASS_INFO = {
     "Pituitary Tumor": "A tumor in the pituitary gland region. Specialist consultation recommended.",
 }
 
-_model = None
-_gradcam_model = None
+_interpreter = None
+_head = None
+_lock = threading.Lock()
 
 
-def get_model():
-    """Load the model once and keep it in memory."""
-    global _model
-    if _model is None:
-        _model = tf.keras.models.load_model(MODEL_PATH, compile=False)
-    return _model
+def _load():
+    """Load the model files once and keep them in memory."""
+    global _interpreter, _head
+    if _interpreter is None:
+        interp = Interpreter(model_path=str(ML_DIR / "vgg16_features.tflite"), num_threads=2)
+        interp.allocate_tensors()
+        _head = dict(np.load(ML_DIR / "head.npz"))
+        _interpreter = interp
+    return _interpreter, _head
 
 
-def _get_gradcam_model():
-    # Our model is Sequential([vgg16, GAP, Dense, BatchNorm, Dropout, Dense]).
-    # The last conv layer lives inside the nested vgg16 layer.
-    global _gradcam_model
-    if _gradcam_model is None:
-        vgg = get_model().get_layer("vgg16")
-        _gradcam_model = tf.keras.Model(
-            vgg.inputs, [vgg.get_layer("block5_conv3").output, vgg.output]
-        )
-    return _gradcam_model
+def _features(x: np.ndarray) -> np.ndarray:
+    """VGG16 block5_conv3 activations, shape (14, 14, 512)."""
+    interp, _ = _load()
+    with _lock:  # the interpreter is not thread-safe
+        interp.set_tensor(interp.get_input_details()[0]["index"], x)
+        interp.invoke()
+        return interp.get_tensor(interp.get_output_details()[0]["index"])[0].copy()
+
+
+def _classify_and_gradcam(conv: np.ndarray, want_cam: bool):
+    """Run the head in numpy and, if asked, compute Grad-CAM by hand.
+
+    Head (same as the Keras model): MaxPool(2) -> GlobalAvgPool -> Dense(512, relu)
+    -> BatchNorm -> Dropout (off at inference) -> Dense(4, softmax).
+    """
+    _, h = _load()
+    H, W, C = conv.shape
+    blocks = conv.reshape(H // 2, 2, W // 2, 2, C)
+    pooled = blocks.max(axis=(1, 3))                       # (7, 7, 512)
+    g = pooled.mean(axis=(0, 1))                           # (512,)
+    z1 = g @ h["w1"] + h["b1"]
+    a1 = np.maximum(z1, 0)
+    bn_scale = h["bn_gamma"] / np.sqrt(h["bn_var"] + h["bn_eps"])
+    a2 = (a1 - h["bn_mean"]) * bn_scale + h["bn_beta"]
+    logits = a2 @ h["w2"] + h["b2"]
+    e = np.exp(logits - logits.max())
+    probs = e / e.sum()
+    idx = int(np.argmax(probs))
+    if not want_cam:
+        return probs, idx, None
+
+    # Backprop the predicted class's probability down to the conv layer.
+    d_logits = probs[idx] * (np.eye(len(probs))[idx] - probs)
+    d_a2 = h["w2"] @ d_logits
+    d_z1 = (d_a2 * bn_scale) * (z1 > 0)
+    d_g = h["w1"] @ d_z1
+    d_pooled = d_g / (pooled.shape[0] * pooled.shape[1])   # same for every pooled cell
+    # Max-pool sends each gradient to the first max in its 2x2 window.
+    windows = blocks.transpose(0, 2, 4, 1, 3).reshape(H // 2, W // 2, C, 4)
+    winner = np.eye(4, dtype=np.float32)[windows.argmax(axis=-1)]       # (7, 7, C, 4)
+    d_conv = (winner * d_pooled[None, None, :, None]).reshape(H // 2, W // 2, C, 2, 2)
+    d_conv = d_conv.transpose(0, 3, 1, 4, 2).reshape(H, W, C)
+
+    weights = d_conv.mean(axis=(0, 1))
+    cam = np.maximum((conv * weights).sum(axis=-1), 0)
+    cam = cam / (cam.max() + 1e-8)
+    return probs, idx, cam.astype(np.float32)
 
 
 def looks_like_mri(rgb: np.ndarray) -> bool:
@@ -55,23 +103,6 @@ def looks_like_mri(rgb: np.ndarray) -> bool:
     return dark_ratio >= 0.10
 
 
-def gradcam(x: np.ndarray, class_idx: int) -> np.ndarray:
-    """Return a 14x14 heatmap in [0, 1] showing where the model looked."""
-    model = get_model()
-    conv_model = _get_gradcam_model()
-    x = tf.convert_to_tensor(x)
-    with tf.GradientTape() as tape:
-        conv_out, y = conv_model(x, training=False)
-        for layer in model.layers[1:]:  # run the classifier head by hand
-            y = layer(y, training=False)
-        loss = y[:, class_idx]
-    grads = tape.gradient(loss, conv_out)
-    weights = tf.reduce_mean(grads, axis=(0, 1, 2))
-    cam = tf.maximum(tf.reduce_sum(conv_out[0] * weights, axis=-1), 0)
-    cam = cam / (tf.reduce_max(cam) + 1e-8)
-    return cam.numpy()
-
-
 def brain_mask(original_bgr: np.ndarray) -> np.ndarray:
     """Float mask (0-1) of the inside of the head, skull ring removed.
 
@@ -82,9 +113,9 @@ def brain_mask(original_bgr: np.ndarray) -> np.ndarray:
     gray = cv2.cvtColor(original_bgr, cv2.COLOR_BGR2GRAY)
     _, binary = cv2.threshold(gray, 20, 255, cv2.THRESH_BINARY)
     contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    mask = np.zeros((h, w), np.uint8)
     if not contours:
         return np.ones((h, w), np.float32)
+    mask = np.zeros((h, w), np.uint8)
     cv2.drawContours(mask, [max(contours, key=cv2.contourArea)], -1, 255, cv2.FILLED)
     k = max(3, int(min(h, w) * 0.06))
     mask = cv2.erode(mask, np.ones((k, k), np.uint8))
@@ -112,8 +143,20 @@ def make_overlay(original_bgr: np.ndarray, cam: np.ndarray) -> np.ndarray:
     return overlay
 
 
+def _shrink(img: np.ndarray) -> np.ndarray:
+    h, w = img.shape[:2]
+    scale = MAX_SAVED_SIDE / max(h, w)
+    if scale >= 1:
+        return img
+    return cv2.resize(img, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
+
+
+def _jpg(img: np.ndarray) -> bytes:
+    return cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 90])[1].tobytes()
+
+
 def analyze(image_bytes: bytes) -> dict:
-    """Main entry point. Returns a dict; images are returned as PNG bytes."""
+    """Main entry point. Images are returned as JPEG bytes."""
     original = cv2.imdecode(np.frombuffer(image_bytes, np.uint8), cv2.IMREAD_COLOR)
     if original is None:
         return {"status": "invalid_image", "message": "Could not read this file as an image."}
@@ -126,12 +169,12 @@ def analyze(image_bytes: bytes) -> dict:
         }
 
     x = np.expand_dims(cv2.resize(rgb, IMG_SIZE).astype(np.float32) / 255.0, 0)
-    probs = get_model().predict(x, verbose=0)[0]
-    idx = int(np.argmax(probs))
+    probs, idx, cam = _classify_and_gradcam(_features(x), want_cam=True)
     label = CLASSES[idx]
     confidence = float(probs[idx])
 
-    overlay = original if label == "No Tumor" else make_overlay(original, gradcam(x, idx))
+    original = _shrink(original)
+    overlay = original if label == "No Tumor" else make_overlay(original, cam)
 
     return {
         "status": "ok" if confidence >= CONFIDENCE_THRESHOLD else "low_confidence",
@@ -139,6 +182,6 @@ def analyze(image_bytes: bytes) -> dict:
         "confidence": confidence,
         "description": CLASS_INFO[label],
         "probabilities": {c: float(p) for c, p in zip(CLASSES, probs)},
-        "original_png": cv2.imencode(".png", original)[1].tobytes(),
-        "heatmap_png": cv2.imencode(".png", overlay)[1].tobytes(),
+        "original_jpg": _jpg(original),
+        "heatmap_jpg": _jpg(overlay),
     }

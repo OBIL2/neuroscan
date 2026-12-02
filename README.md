@@ -12,4 +12,6 @@ Upload a brain MRI and get the tumor type (Glioma, Meningioma, Pituitary Tumor o
 - **Run the backend / API reference:** see [`backend/README.md`](backend/README.md)
 - **Frontend:** see [`frontend/README.md`](frontend/README.md)
 
+**Deployment (free):** backend on Render (`render.yaml`), frontend on Vercel. Steps are in each folder's README.
+
 ⚠️ Academic project. Screening aid only, not a medical diagnosis.

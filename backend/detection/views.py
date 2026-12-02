@@ -1,5 +1,5 @@
 from django.contrib.auth.models import User
-from django.core.files.base import ContentFile
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.decorators import api_view, parser_classes, permission_classes
@@ -23,8 +23,8 @@ def scan_to_json(scan, request):
         "confidence": scan.confidence,
         "description": CLASS_INFO.get(scan.prediction, ""),
         "probabilities": scan.probabilities,
-        "original": request.build_absolute_uri(scan.original.url),
-        "heatmap": request.build_absolute_uri(scan.heatmap.url),
+        "original": request.build_absolute_uri(f"/api/images/{scan.id}/{scan.image_key}/original.jpg"),
+        "heatmap": request.build_absolute_uri(f"/api/images/{scan.id}/{scan.image_key}/heatmap.jpg"),
     }
 
 
@@ -76,9 +76,9 @@ def predict_scan(request):
         prediction=result["prediction"],
         confidence=result["confidence"],
         probabilities=result["probabilities"],
+        original_jpg=result["original_jpg"],
+        heatmap_jpg=result["heatmap_jpg"],
     )
-    scan.original.save("scan.png", ContentFile(result["original_png"]), save=False)
-    scan.heatmap.save("heatmap.png", ContentFile(result["heatmap_png"]), save=False)
     scan.save()
     return Response(scan_to_json(scan, request), status=status.HTTP_201_CREATED)
 
@@ -87,7 +87,7 @@ def predict_scan(request):
 @permission_classes([IsAuthenticated])
 def scan_list(request):
     """GET -> the logged-in user's scans, newest first."""
-    scans = Scan.objects.filter(user=request.user)
+    scans = Scan.objects.filter(user=request.user).defer("original_jpg", "heatmap_jpg")
     return Response([scan_to_json(s, request) for s in scans])
 
 
@@ -95,10 +95,26 @@ def scan_list(request):
 @permission_classes([IsAuthenticated])
 def scan_detail(request, pk):
     """GET -> one scan. DELETE -> remove it from history."""
-    scan = get_object_or_404(Scan, pk=pk, user=request.user)
+    scan = get_object_or_404(Scan.objects.defer("original_jpg", "heatmap_jpg"), pk=pk, user=request.user)
     if request.method == "DELETE":
-        scan.original.delete(save=False)
-        scan.heatmap.delete(save=False)
         scan.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
     return Response(scan_to_json(scan, request))
+
+
+def scan_image(request, pk, key, kind):
+    """Public image URL used in <img src>. The random key stops guessing."""
+    field = {"original": "original_jpg", "heatmap": "heatmap_jpg"}.get(kind)
+    scan = Scan.objects.filter(pk=pk, image_key=key).only(field).first() if field else None
+    if scan is None:
+        raise Http404
+    response = HttpResponse(bytes(getattr(scan, field)), content_type="image/jpeg")
+    response["Cache-Control"] = "private, max-age=86400"
+    return response
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def health(request):
+    """Used by the host to check the server is up."""
+    return Response({"status": "ok"})

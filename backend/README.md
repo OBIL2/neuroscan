@@ -7,7 +7,9 @@ login, analyzing a brain MRI (with a Grad-CAM heatmap), and scan history.
 
 ## 1. Run it (first time)
 
-You need **Python 3.10–3.12** (TensorFlow 2.20 doesn't support every newer version yet).
+You need **Python 3.10–3.13**. TensorFlow is **not** needed: the model runs with the lightweight `ai-edge-litert` runtime.
+
+**Already set up from before?** Run `pip install -r requirements.txt` and `python manage.py migrate` again. The requirements changed.
 
 **Windows**
 ```bash
@@ -34,7 +36,7 @@ The API is now at **http://localhost:8000/api/**. Leave this terminal open.
 
 **Every time after that:** activate the venv, then run `python manage.py runserver`.
 
-The first prediction takes a few seconds while the model loads. After that, each one takes about 1 second.
+The first prediction takes a moment while the model loads. After that, each one takes well under a second.
 
 ---
 
@@ -88,11 +90,11 @@ The access token lasts 8 hours. Any `401` means you need to log in again.
     "No Tumor": 0.0001,
     "Pituitary Tumor": 0.006
   },
-  "original": "http://localhost:8000/media/scans/original/scan.png",
-  "heatmap": "http://localhost:8000/media/scans/heatmap/heatmap.png"
+  "original": "http://localhost:8000/api/images/1/88b6c74c-.../original.jpg",
+  "heatmap": "http://localhost:8000/api/images/1/88b6c74c-.../heatmap.jpg"
 }
 ```
-- `original` and `heatmap` are image URLs. Put them straight into `<img src=...>`.
+- `original` and `heatmap` are image URLs. Put them straight into `<img src=...>`. They don't need the login header.
 - `status`:
   - `ok`: show the result normally.
   - `low_confidence`: the confidence is under 60%. Show the result with a warning such as "Low confidence, try a clearer scan."
@@ -107,7 +109,7 @@ Other upload problems return `400 {"error": "..."}`.
 
 ### React example
 ```js
-const API = "http://localhost:8000/api";
+const API = import.meta.env.VITE_API_URL || "http://localhost:8000/api";
 
 // log in
 const r = await fetch(`${API}/token/`, {
@@ -142,15 +144,41 @@ CORS already allows `http://localhost:5173` (Vite's default). If React runs on a
 
 ```
 backend/
-  config/settings.py          settings (CORS, JWT, media)
-  config/urls.py              /admin and /api routes
-  detection/ml/neuro_model.h5 our trained model
-  detection/ml/predictor.py   preprocessing, MRI check, prediction, Grad-CAM heatmap
-  detection/models.py         Scan table (user, images, result)
-  detection/views.py          the API endpoints
-  detection/urls.py           API URLs
-  demo_images/                8 test scans (2 per class)
+  config/settings.py                 settings (read from environment variables in production)
+  config/urls.py                     /admin and /api routes
+  detection/ml/vgg16_features.tflite VGG16 feature extractor (lightweight model file)
+  detection/ml/head.npz              classifier head weights
+  detection/ml/neuro_model.h5        original trained Keras model (source of the two files above)
+  detection/ml/predictor.py          preprocessing, MRI check, prediction, Grad-CAM heatmap
+  detection/models.py                Scan table (user, result, images stored in the database)
+  detection/views.py                 the API endpoints
+  detection/management/commands/     ensure_admin (creates the admin account on the server)
+  tools/export_lite.py               rebuilds the lightweight files from neuro_model.h5 (needs TensorFlow)
+  demo_images/                       8 test scans (2 per class)
 ```
+
+The lightweight model gives the same predictions and heatmaps as the original `.h5` model; this was checked on all 8 demo images. It uses about 300 MB of RAM instead of over 1 GB, so it fits on free hosting.
+
+---
+
+## 5. Deploying for free (Render)
+
+The repo has a `render.yaml` file at the top level. It sets up the API and a free Postgres database.
+
+1. Sign up at **render.com** with your GitHub account.
+2. Click **New → Blueprint** and pick the **neuroscan** repo.
+3. Render asks for three values:
+   - `ADMIN_USERNAME` and `ADMIN_PASSWORD`: your login for `/admin`
+   - `CORS_ALLOWED_ORIGINS`: the frontend's address, such as `https://neuroscan.vercel.app`. Leave it empty until the frontend is deployed, then fill it in under **Environment**.
+4. Click **Apply**. The first build takes a few minutes.
+5. When it's done, open `https://<your-service>.onrender.com/api/health/`. It should show `{"status": "ok"}`.
+
+The API address for the frontend is then `https://<your-service>.onrender.com/api`.
+
+**Free-tier notes:**
+- The server sleeps after 15 minutes without visitors. The next request takes about a minute to wake it up, so open the site a minute before you demo it.
+- Render may ask for a card to verify the account. If it does and you can't add one, demo from your laptop instead.
+- Free Render databases can expire after a while. Check the database page in Render for its date, and recreate it before grading if needed.
 
 Tested with all 8 demo images: every one was classified correctly.
 
