@@ -12,6 +12,9 @@ class Scan(models.Model):
     # Random key in the image URLs, so <img src> works without a login header
     # but nobody can guess another user's image links.
     image_key = models.UUIDField(default=uuid.uuid4, editable=False)
+    # Details the user can edit later (the "Update" in CRUD).
+    patient_name = models.CharField(max_length=100, blank=True, default="")
+    notes = models.TextField(max_length=1000, blank=True, default="")
     status = models.CharField(max_length=20)
     prediction = models.CharField(max_length=30)
     confidence = models.FloatField()
