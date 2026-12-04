@@ -12,5 +12,6 @@ urlpatterns = [
     path("predict/", views.predict_scan),
     path("scans/", views.scan_list),
     path("scans/<int:pk>/", views.scan_detail),
+    path("stats/", views.stats),
     path("images/<int:pk>/<uuid:key>/<str:kind>.jpg", views.scan_image),
 ]

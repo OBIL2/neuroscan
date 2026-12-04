@@ -1,18 +1,65 @@
 # NeuroScan AI – Frontend (React)
 
-Inderias's part. Put the React (Vite) app in this folder.
+Inderias Samson's part. Build the React app in this folder.
 
-## Uploading from the browser (no Git needed)
+## Course rules for the frontend
 
-1. Open this `frontend` folder on GitHub: https://github.com/OBIL2/neuroscan/tree/main/frontend
-2. Click **Add file → Upload files**.
-3. On your computer, open your React project folder, select everything **except `node_modules`** (and `dist` if you have it), and drag it onto the page.
-   - The files you need are: `src/`, `public/`, `index.html`, `package.json`, `package-lock.json`, `vite.config.js`, `eslint.config.js` (if there).
-   - **Never upload `node_modules`.** It's huge, and anyone can rebuild it with `npm install`.
-4. Write a short message, such as `Add upload page`, and click **Commit changes**.
-5. To update a file later, upload it again. It replaces the old one. Or open the file on GitHub and click the ✏️ pencil to edit it.
+| Rule | What it means here |
+|---|---|
+| **React JS** | Create the app with Vite: `npm create vite@latest frontend -- --template react` (JavaScript) |
+| **CSS3** | Write your own CSS files (no Tailwind or Bootstrap). Use flexbox/grid and variables |
+| **Responsive design** | Must work on a phone. Use `@media` queries, e.g. `@media (max-width: 768px)` |
+| **Fetch API** | Use `fetch` for all API calls (not axios) |
+| **React Router** | `npm install react-router-dom`; every page has its own URL |
+| **Form validation** | Check every form before sending, and show the backend's `fields` errors under each input |
+| **Error handling** | Show a clear message for every failure: wrong login, bad file, server down, expired login |
+| **No copying** | Write the code yourselves; don't copy a project from GitHub |
 
-GitHub's browser upload takes up to 100 files at a time, and each file must be under 25 MB. If you have more than 100 files, upload `src/` in a second go.
+## Pages and routes
+
+| Route | Page | What it does |
+|---|---|---|
+| `/login` | Login | Username + password, link to sign up |
+| `/register` | Sign up | Username, password, confirm password |
+| `/` | Dashboard | Welcome, total scans, a **chart** of results by tumor type (`GET /stats/`), button to analyze |
+| `/analyze` | Upload | Pick image, preview, optional patient name + notes, Analyze button, loading spinner |
+| `/scans/:id` | Result | Scan and heatmap side by side, tumor type, confidence bars, description, warnings, **Edit** and **Delete** buttons |
+| `/scans/:id/edit` | Edit | Form to change patient name and notes (`PATCH /scans/<id>/`) |
+| `/history` | History | List or table of past scans (date, thumbnail, patient, type, confidence); click to open |
+| `*` | Not found | Simple 404 page with a link home |
+
+Only `/login` and `/register` are open to everyone. All other pages redirect to `/login` if there's no token.
+
+A navbar on every logged-in page: Dashboard · Analyze · History · Logout.
+
+Disclaimer on the result page: "Screening aid only. Not a medical diagnosis."
+
+## CRUD (what the teacher checks)
+
+| | Page | API |
+|---|---|---|
+| **Create** | Upload | `POST /predict/` |
+| **Read** | History, Result, Dashboard | `GET /scans/`, `GET /scans/<id>/`, `GET /stats/` |
+| **Update** | Edit | `PATCH /scans/<id>/` |
+| **Delete** | Result (with an "Are you sure?" step) | `DELETE /scans/<id>/` |
+
+## Validation to do in the forms
+
+- **Sign up:** username 3–30 characters (letters, numbers, `_`); password at least 6; confirm password must match
+- **Login:** both fields required
+- **Upload:** an image is required; JPG/PNG/BMP/WEBP only; under 10 MB; patient name letters only (max 100); notes max 1000
+- **Edit:** same rules for patient name and notes
+
+The backend checks the same rules and returns `{"error": "...", "fields": {...}}`. Show those messages too.
+
+## Talking to the backend
+
+All API links, example responses and React code are in **`../backend/README.md`, section 3**.
+
+Write the API address like this, so the same code works locally and online:
+```js
+const API = import.meta.env.VITE_API_URL || "http://localhost:8000/api";
+```
 
 ## Running it locally
 
@@ -23,38 +70,23 @@ npm run dev
 ```
 It runs at http://localhost:5173. The backend must be running too (see `../backend/README.md`).
 
-## Talking to the backend
+## Uploading from the browser (no Git needed)
 
-All the API links, example responses and React code are in **`../backend/README.md`, section 3**.
+1. Open this folder on GitHub: https://github.com/OBIL2/neuroscan/tree/main/frontend
+2. Click **Add file → Upload files**.
+3. Drag in everything from your React project **except `node_modules`** (and `dist`): `src/`, `public/`, `index.html`, `package.json`, `package-lock.json`, `vite.config.js`, `vercel.json`.
+4. Write a short message, such as `Add upload page`, and click **Commit changes**.
 
-API base URL: `http://localhost:8000/api` locally. Online, it's the Render address.
-
-Write it like this, so the same code works in both places:
-```js
-const API = import.meta.env.VITE_API_URL || "http://localhost:8000/api";
-```
-
-## Pages to build
-
-- [ ] Login and sign up
-- [ ] Upload scan: file picker, preview, Analyze button, loading state
-- [ ] Result: original scan and heatmap side by side, tumor type, confidence bars, description, warnings for `low_confidence` and `invalid_image`
-- [ ] History: list of past scans (date, thumbnail, type, confidence); click one to reopen it; delete button
-- [ ] Log out
-- [ ] Disclaimer on the result page: "Screening aid only. Not a medical diagnosis."
+The browser takes up to 100 files at a time, each under 25 MB. To change one file, open it on GitHub and click the ✏️ pencil.
 
 ## Deploying for free (Vercel)
 
-1. Sign up at **vercel.com** with your GitHub account.
-2. Click **Add New → Project** and import the **neuroscan** repo.
-3. Set **Root Directory** to `frontend`. Vercel detects Vite automatically.
-4. Under **Environment Variables**, add `VITE_API_URL` = `https://<backend>.onrender.com/api` (Obil has the address).
-5. Click **Deploy**. You get a link like `https://neuroscan.vercel.app`.
-6. Send that link to Obil. He adds it to `CORS_ALLOWED_ORIGINS` on Render, or the browser will block the API calls.
+1. Sign up at **vercel.com** with GitHub, then click **Add New → Project** and import **neuroscan**.
+2. Set **Root Directory** to `frontend`.
+3. Add the environment variable `VITE_API_URL` = `https://<backend>.onrender.com/api` (Obil has the address).
+4. Click **Deploy**, then send the link to Obil so he can allow it on the backend (CORS).
 
-If you use React Router, add a `vercel.json` file in `frontend/` so that refreshing a page doesn't show a 404:
+Because the app uses React Router, add `frontend/vercel.json` so refreshing a page doesn't give a 404:
 ```json
 { "rewrites": [{ "source": "/(.*)", "destination": "/" }] }
 ```
-
-Every time you upload new files to `frontend/` on GitHub, Vercel redeploys automatically.

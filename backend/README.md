@@ -64,14 +64,41 @@ Everything except **register** and **token** needs this header:
 
 | What | Method + URL | Send | Get back |
 |---|---|---|---|
-| Sign up | `POST /register/` | JSON `{username, password}` (password ≥ 6 chars) | `201 {username}` or `400 {error}` |
+| Sign up | `POST /register/` | JSON `{username, password}` | `201 {username}` or `400` |
 | Log in | `POST /token/` | JSON `{username, password}` | `{access, refresh}` or `401` |
 | Refresh login | `POST /token/refresh/` | JSON `{refresh}` | `{access}` |
 | Who am I | `GET /me/` | – | `{username}` |
-| Analyze scan | `POST /predict/` | form-data, field `image` (JPG/PNG/BMP/WEBP, < 10 MB) | a **Scan** (below) |
-| History | `GET /scans/` | – | list of **Scan**, newest first |
-| One scan | `GET /scans/<id>/` | – | a **Scan** |
-| Delete scan | `DELETE /scans/<id>/` | – | `204` |
+| **Create:** analyze scan | `POST /predict/` | form-data: `image` (required), `patient_name`, `notes` (optional) | `201` a **Scan** (below) |
+| **Read:** history | `GET /scans/` | – | list of **Scan**, newest first |
+| **Read:** one scan | `GET /scans/<id>/` | – | a **Scan** |
+| **Update:** edit scan | `PATCH /scans/<id>/` | JSON `{patient_name?, notes?}` | the updated **Scan** |
+| **Delete:** remove scan | `DELETE /scans/<id>/` | – | `204` |
+| Stats (for charts) | `GET /stats/` | – | see below |
+| Server check | `GET /health/` | – | `{status: "ok"}` |
+
+### Validation rules (check these in the forms too)
+| Field | Rule |
+|---|---|
+| `username` | Required, 3–30 characters, letters, numbers or `_`, not already taken (case-insensitive) |
+| `password` | Required, 6–128 characters |
+| `image` | Required; JPG, PNG, BMP or WEBP; under 10 MB |
+| `patient_name` | Optional; at most 100 characters; letters, spaces, `.` `-` `'` only |
+| `notes` | Optional; at most 1000 characters |
+
+### Errors
+Every `400` error has the same shape. `error` is a summary, and `fields` has one message per wrong field, so each message can go under its input:
+```json
+{
+  "error": "Username must be 3-30 characters: letters, numbers or underscores.",
+  "fields": {
+    "username": "Username must be 3-30 characters: letters, numbers or underscores.",
+    "password": "Password must be at least 6 characters."
+  }
+}
+```
+- `401`: not logged in or the token expired. Send the user to the login page.
+- `404`: the scan doesn't exist, or it belongs to another user.
+- If the server can't be reached, `fetch` throws an error. Show something like "Server not reachable."
 
 The access token lasts 8 hours. Any `401` means you need to log in again.
 
@@ -80,6 +107,8 @@ The access token lasts 8 hours. Any `401` means you need to log in again.
 {
   "id": 1,
   "created_at": "2026-12-03T01:08:46+00:00",
+  "patient_name": "Ali Khan",
+  "notes": "First visit",
   "status": "ok",
   "prediction": "Glioma",
   "confidence": 0.992,
@@ -100,12 +129,24 @@ The access token lasts 8 hours. Any `401` means you need to log in again.
   - `low_confidence`: the confidence is under 60%. Show the result with a warning such as "Low confidence, try a clearer scan."
 - For `No Tumor`, `heatmap` is just the plain scan, with no overlay.
 
+### Stats
+```json
+{
+  "total": 3,
+  "by_type": { "Glioma": 2, "Meningioma": 0, "No Tumor": 0, "Pituitary Tumor": 1 },
+  "low_confidence": 0,
+  "average_confidence": 0.8877,
+  "last_scan_at": "2026-12-03T15:09:52+00:00"
+}
+```
+Use `by_type` for a bar or pie chart on the dashboard.
+
 ### Not an MRI
 If the upload isn't a brain MRI, `/predict/` returns this, and nothing is saved:
 ```json
 { "status": "invalid_image", "error": "This does not look like a brain MRI. Please upload a grayscale MRI scan." }
 ```
-Other upload problems return `400 {"error": "..."}`.
+Other upload problems return a `400` error (see **Errors** above).
 
 ### React example
 ```js
@@ -134,6 +175,19 @@ const scan = await res.json();
 const list = await (await fetch(`${API}/scans/`, {
   headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
 })).json();
+
+// update (edit patient name / notes)
+const upd = await fetch(`${API}/scans/${id}/`, {
+  method: "PATCH",
+  headers: {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${localStorage.getItem("token")}`,
+  },
+  body: JSON.stringify({ patient_name: "Ali Khan", notes: "Follow-up in 3 months" }),
+});
+if (!upd.ok) {
+  const err = await upd.json();   // err.fields.patient_name, err.fields.notes
+}
 ```
 
 CORS already allows `http://localhost:5173` (Vite's default). If React runs on another port, add it to `CORS_ALLOWED_ORIGINS` in `config/settings.py`.
@@ -150,7 +204,7 @@ backend/
   detection/ml/head.npz              classifier head weights
   detection/ml/neuro_model.h5        original trained Keras model (source of the two files above)
   detection/ml/predictor.py          preprocessing, MRI check, prediction, Grad-CAM heatmap
-  detection/models.py                Scan table (user, result, images stored in the database)
+  detection/models.py                Scan table (user, patient name, notes, result, images)
   detection/views.py                 the API endpoints
   detection/management/commands/     ensure_admin (creates the admin account on the server)
   tools/export_lite.py               rebuilds the lightweight files from neuro_model.h5 (needs TensorFlow)
@@ -158,6 +212,10 @@ backend/
 ```
 
 The lightweight model gives the same predictions and heatmaps as the original `.h5` model; this was checked on all 8 demo images. It uses about 300 MB of RAM instead of over 1 GB, so it fits on free hosting.
+
+---
+
+**Database:** locally the backend uses **SQLite** (`db.sqlite3`), as the course requires. Online, Render uses Postgres, because its free plan wipes the disk on restart and would erase an SQLite file. The code is the same; only the `DATABASE_URL` setting changes.
 
 ---
 
