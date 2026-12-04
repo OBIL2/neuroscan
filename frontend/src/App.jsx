@@ -1,16 +1,21 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   BrowserRouter,
   Link,
   NavLink,
+  Navigate,
   Route,
   Routes,
   useLocation,
+  useNavigate,
+  useParams,
 } from 'react-router-dom'
 import './App.css'
+import './features.css'
+import { scanDetails } from './validation.js'
 
-const API = (import.meta.env.VITE_API_URL || 'http://localhost:8000/api')
-  .replace(/\/+$/, '')
+import { request } from './api.js'
+import { AuthPage, DashboardStats, History, NotFound, ScanFields, ScanPage } from './pages.jsx'
 
 const classes = [
   { name: 'Glioma', color: '#6753a5', description: 'A tumor that originates in glial cells.' },
@@ -32,26 +37,20 @@ const workflow = [
   ['Visualize the prediction', 'Grad-CAM highlights regions that influenced the prediction. The app shows the visualization alongside the original MRI.'],
 ]
 
-const sample = {
-  prediction: 'Glioma',
-  confidence: 0.91,
-  probabilities: {
-    Glioma: 0.91,
-    Meningioma: 0.05,
-    'Pituitary Tumor': 0.03,
-    'No Tumor': 0.01,
-  },
-  demo: true,
-}
-
 const percent = value => `${(value * 100).toFixed(1)}%`
 
 function ScrollToTop() {
-  const { pathname } = useLocation()
+  const { pathname, hash } = useLocation()
 
   useEffect(() => {
-    window.scrollTo(0, 0)
-  }, [pathname])
+    const target = hash ? document.getElementById(hash.slice(1)) : null
+
+    if (target) {
+      target.scrollIntoView()
+    } else {
+      window.scrollTo(0, 0)
+    }
+  }, [pathname, hash])
 
   return null
 }
@@ -82,14 +81,14 @@ function ClassCards() {
   )
 }
 
-function Result({ result, preview, busy }) {
+function Result({ result, busy }) {
   const category = classes.find(item => item.name === result?.prediction)
 
   return (
     <section className="panel result-panel" aria-labelledby="result-title">
       <div className="panel-heading">
         <h2 id="result-title">Analysis result</h2>
-        {result && <span className="pill">{result.demo ? 'Sample result' : 'Model result'}</span>}
+        {result && <span className="pill">Model result</span>}
       </div>
 
       <div aria-live="polite" aria-busy={busy}>
@@ -101,13 +100,9 @@ function Result({ result, preview, busy }) {
 
         {result && (
           <>
-            {result.demo && (
-              <p className="notice">This demo uses fixed sample scores. Your image is shown as a preview.</p>
-            )}
-
             <div className="prediction" style={{ '--class-color': category?.color }}>
               <div>
-                <span>{result.demo ? 'Sample prediction' : 'Predicted class'}</span>
+                <span>Predicted class</span>
                 <h3>{result.prediction}</h3>
               </div>
               <div>
@@ -120,9 +115,11 @@ function Result({ result, preview, busy }) {
               <p className="notice">The model reported low confidence for this image.</p>
             )}
 
+            {result.description && <p className="result-description">{result.description}</p>}
+
             <div className="scan-grid">
               <figure>
-                <img src={result.original || preview} alt="Original brain MRI" />
+                <img src={result.original} alt="Original brain MRI" />
                 <figcaption>Original MRI</figcaption>
               </figure>
               <figure>
@@ -134,7 +131,7 @@ function Result({ result, preview, busy }) {
                   } />
                 ) : (
                   <div className="image-placeholder">
-                    {result.demo ? 'Heatmap preview unavailable in demo mode' : 'Heatmap unavailable'}
+                    Heatmap unavailable
                   </div>
                 )}
                 <figcaption>
@@ -168,16 +165,17 @@ function Result({ result, preview, busy }) {
   )
 }
 
-function Analyzer() {
+function Analyzer({ api }) {
+  const navigate = useNavigate()
   const [file, setFile] = useState(null)
   const [preview, setPreview] = useState('')
   const [dimensions, setDimensions] = useState('')
   const [error, setError] = useState('')
-  const [result, setResult] = useState(null)
+  const [fields, setFields] = useState({})
   const [busy, setBusy] = useState(false)
   const input = useRef(null)
   const request = useRef(null)
-  const token = sessionStorage.getItem('neuroscan-token')
+
 
   useEffect(() => {
     if (!file) return
@@ -193,7 +191,7 @@ function Analyzer() {
     setFile(null)
     setPreview('')
     setDimensions('')
-    setResult(null)
+    setFields({})
     setError('')
 
     if (!nextFile) return
@@ -216,49 +214,27 @@ function Analyzer() {
     if (!file || !dimensions || busy) return
 
     setError('')
-    setResult(null)
-
-    if (!token) {
-      setResult(sample)
-      return
-    }
-
+    setFields({})
     const controller = new AbortController()
     request.current = controller
     setBusy(true)
 
     try {
+      const form = new FormData(event.currentTarget)
+      const details = scanDetails(form)
       const body = new FormData()
       body.append('image', file)
+      body.append('patient_name', details.patient_name)
+      body.append('notes', details.notes)
 
-      const response = await fetch(`${API}/predict/`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body,
-        signal: controller.signal,
-      })
-
-      const data = await response.json().catch(() => null)
-
-      if (response.status === 401) {
-        throw new Error('Your test session expired. Get a new access token and try again.')
-      }
-
-      if (!response.ok || data?.status === 'invalid_image') {
-        throw new Error(data?.error || 'The server could not analyze this image.')
-      }
-
-      if (typeof data?.prediction !== 'string' ||
-          typeof data.confidence !== 'number' || !data.probabilities) {
-        throw new Error('The server returned an incomplete prediction.')
-      }
-
-      setResult(data)
+      // Open the saved result by ID so it can also be reached from history.
+      const scan = await api('/predict/', { method: 'POST', body, signal: controller.signal })
+      if (!scan.id) throw new Error('The server did not return a saved scan.')
+      navigate(`/scans/${scan.id}`)
     } catch (failure) {
       if (!controller.signal.aborted) {
-        setError(failure instanceof TypeError
-          ? 'Could not reach the backend. Check that Django is running and allows this frontend address.'
-          : failure.message)
+        setFields(failure.fields || {})
+        setError(failure.fields?.image || failure.message || '')
       }
     } finally {
       if (!controller.signal.aborted) setBusy(false)
@@ -270,7 +246,7 @@ function Analyzer() {
       <section className="panel upload-panel" aria-labelledby="upload-title">
         <div className="panel-heading">
           <h2 id="upload-title">Upload a brain MRI</h2>
-          <span className="pill">{token ? 'Live analysis' : 'Demo mode'}</span>
+          <span className="pill">Live analysis</span>
         </div>
         <p>Choose a grayscale brain MRI image.</p>
 
@@ -332,20 +308,21 @@ function Analyzer() {
             </div>
           )}
 
+          <ScanFields errors={fields} disabled={busy} />
           {error && <p className="error" role="alert">{error}</p>}
 
           <button className="button" disabled={!dimensions || busy} type="submit">
-            {busy ? 'Analyzing…' : token ? 'Analyze scan' : 'Run demo analysis'}
+            {busy ? 'Analyzing…' : 'Analyze scan'}
           </button>
         </form>
       </section>
 
-      <Result result={result} preview={preview} busy={busy} />
+      <Result busy={busy} />
     </section>
   )
 }
 
-function Home() {
+function Home({ api }) {
   return (
     <>
       <section className="hero">
@@ -365,7 +342,9 @@ function Home() {
         </dl>
       </section>
 
-      <Analyzer />
+      <Analyzer api={api} />
+
+      <DashboardStats api={api} />
 
       <section className="section">
         <h2>About NeuroScan</h2>
@@ -438,7 +417,41 @@ function ModelPage() {
   )
 }
 
+function ScanRoute({ api, edit = false }) {
+  const { id } = useParams()
+  return <ScanPage key={`${id}-${edit}`} api={api} Result={Result} edit={edit} />
+}
+
 export default function App() {
+  const [token, setToken] = useState(() => sessionStorage.getItem('neuroscan-token'))
+  const [expired, setExpired] = useState(false)
+
+  function signIn(access) {
+    sessionStorage.setItem('neuroscan-token', access)
+    setToken(access)
+    setExpired(false)
+  }
+
+  function signOut() {
+    sessionStorage.removeItem('neuroscan-token')
+    setToken(null)
+  }
+
+  // All private API calls share the same token and expiry handling.
+  const api = useCallback(async (path, options) => {
+    try {
+      return await request(path, { ...options, token })
+    } catch (error) {
+      if (error.status === 401 && token === sessionStorage.getItem('neuroscan-token')) {
+        signOut()
+        setExpired(true)
+      }
+      throw error
+    }
+  }, [token])
+
+  const protect = element => token ? element : <Navigate to="/login" replace />
+
   return (
     <BrowserRouter>
       <ScrollToTop />
@@ -446,17 +459,30 @@ export default function App() {
         <nav className="shell navigation" aria-label="Main navigation">
           <Link className="brand" to="/">NeuroScan <span>AI</span></Link>
           <div className="nav-links">
-            <NavLink end to="/">Analyzer</NavLink>
-            <NavLink to="/model">Model &amp; Method</NavLink>
+            {token ? <>
+              <NavLink end to="/">Dashboard</NavLink>
+         
+              <NavLink to="/history">History</NavLink>
+              <NavLink to="/model">Model &amp; Method</NavLink>
+              <button type="button" className="text-button" onClick={signOut}>Logout</button>
+            </> : <NavLink to="/login">Sign in</NavLink>}
           </div>
         </nav>
       </header>
 
       <main className="shell main">
         <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/model" element={<ModelPage />} />
-          <Route path="*" element={<Home />} />
+          <Route path="/login" element={token ? <Navigate to="/" replace /> :
+            <AuthPage key="login" onLogin={signIn} expired={expired} />} />
+          <Route path="/register" element={token ? <Navigate to="/" replace /> :
+            <AuthPage key="register" register />} />
+          <Route path="/" element={protect(<Home api={api} />)} />
+          <Route path="/analyze" element={<Navigate to="/#analyze" replace />} />
+          <Route path="/model" element={protect(<ModelPage />)} />
+          <Route path="/history" element={protect(<History api={api} percent={percent} />)} />
+          <Route path="/scans/:id" element={protect(<ScanRoute api={api} />)} />
+          <Route path="/scans/:id/edit" element={protect(<ScanRoute api={api} edit />)} />
+          <Route path="*" element={protect(<NotFound />)} />
         </Routes>
       </main>
 

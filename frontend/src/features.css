@@ -1,0 +1,61 @@
+/* The new pages use the existing panels, colors and button styles. */
+.navigation .nav-links { flex-wrap: wrap; }
+.navigation button { font-size: .9rem; }
+.narrow-panel { max-width: 490px; margin-inline: auto; }
+.narrow-panel h1, .panel > .panel-heading > h1 { font-size: clamp(2rem, 6vw, 3rem); }
+.field { display: grid; gap: 5px; font-size: .9rem; font-weight: 650; }
+.field input, .field textarea {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: inherit;
+  background: var(--white);
+  font: inherit;
+  font-weight: 400;
+}
+.field textarea { resize: vertical; }
+.field-error, .delete-button { color: #892d2d; }
+.dashboard-stats, .result-description { margin-block: 14px; }
+.dashboard-stats progress { accent-color: var(--teal); }
+.saved-scan { display: grid; gap: 16px; }
+.scan-details { margin-block: 12px; }
+.scan-details dt { font-weight: 650; }
+.scan-details dd { margin-bottom: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.scan-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }
+.history-list { list-style: none; padding: 0; }
+.history-list a {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  text-decoration: none;
+}
+.history-list a:hover strong { text-decoration: underline; }
+.history-list img { width: 54px; height: 54px; object-fit: contain; background: var(--ink); border-radius: 7px; }
+.history-list span { display: block; color: var(--muted); font-size: .84rem; }
+
+
+.steps {
+  list-style: none;
+  padding-left: 0;
+  counter-reset: model-step;
+}
+
+.steps li {
+  position: relative;
+  padding-left: 42px;
+  counter-increment: model-step;
+}
+
+.steps li::before {
+  content: counter(model-step) ".";
+  position: absolute;
+  top: 15px;
+  left: 15px;
+  color: var(--teal);
+  font-weight: 750;
+  line-height: 1.25;
+}
