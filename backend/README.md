@@ -221,7 +221,7 @@ The lightweight model gives the same predictions and heatmaps as the original `.
 
 ## 5. Live link for free (PythonAnywhere, no card needed)
 
-The backend runs on PythonAnywhere's free plan at `https://<username>.pythonanywhere.com`, using SQLite. The frontend goes on Netlify (see `frontend/README.md`).
+The backend runs on PythonAnywhere's free plan at `https://<username>.pythonanywhere.com`, using SQLite. The frontend is on Vercel (see `frontend/README.md`).
 
 **A. Create the account**
 1. Sign up at **pythonanywhere.com** with a free **Beginner** account. Your username becomes your address, e.g. `obil2` gives `https://obil2.pythonanywhere.com`.
@@ -244,7 +244,7 @@ The second line deletes files the server doesn't need, to stay under the free 51
 **C. Create the web app (Web tab)**
 1. **Add a new web app → Next → Manual configuration** (not "Django") **→ Python 3.12 → Next**.
 2. Under **Code**, set both **Source code** and **Working directory** to `/home/<username>/neuroscan/backend`.
-3. Click the **WSGI configuration file** link. Delete everything in it, paste in the contents of `backend/pythonanywhere_wsgi.py`, change the 3 lines marked `CHANGE ME`, and click **Save**.
+3. Click the **WSGI configuration file** link. Delete everything in it, paste in the contents of `backend/pythonanywhere_wsgi.py`, change the 3 lines marked `CHANGE ME` (`FRONTEND_URL` is the Vercel address), and click **Save**.
 4. Under **Static files**, add URL `/static/` with directory `/home/<username>/neuroscan/backend/staticfiles`.
 5. Under **Security**, turn **Force HTTPS** on.
 6. Click the green **Reload** button at the top.

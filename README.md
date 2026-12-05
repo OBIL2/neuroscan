@@ -42,8 +42,7 @@ A user signs up, logs in and uploads a brain MRI. The app shows the tumor type (
 ```
 backend/    Django REST API + AI model   -> see backend/README.md
 frontend/   React app                    -> see frontend/README.md
-netlify.toml frontend hosting settings (Netlify)
-render.yaml optional backend hosting on Render
+render.yaml optional backend hosting on Render (not used)
 ```
 
 ## Running it
@@ -85,8 +84,14 @@ On Mac/Linux, use `python3` and `source venv/bin/activate` instead.
 
 ## Live link
 
-- Frontend: Netlify (free). Steps are in `frontend/README.md`.
-- Backend: PythonAnywhere (free, no card, SQLite). Steps are in `backend/README.md`, section 5.
+**https://neuroscan-six.vercel.app**
+
+| Part | Hosted on | Address |
+|---|---|---|
+| Website (React) | Vercel (free) | https://neuroscan-six.vercel.app |
+| API (Django + AI model + SQLite) | PythonAnywhere (free) | https://obil2.pythonanywhere.com/api/health/ |
+
+Create an account on the live site to try it; each user only sees their own scans. Setup steps: `frontend/README.md` (Vercel) and `backend/README.md`, section 5 (PythonAnywhere).
 
 ## Screenshots
 

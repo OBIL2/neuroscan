@@ -8,7 +8,7 @@ import os
 import sys
 
 USERNAME = "yourusername"                                  # CHANGE ME: your PythonAnywhere username
-FRONTEND_URL = "https://your-site.netlify.app"             # CHANGE ME: your Netlify address (no slash at the end)
+FRONTEND_URL = "https://your-site.vercel.app"              # CHANGE ME: your Vercel address (no slash at the end)
 SECRET_KEY = "change-this-to-any-long-random-text-1234567"  # CHANGE ME: any long random text
 
 project = f"/home/{USERNAME}/neuroscan/backend"

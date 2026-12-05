@@ -79,15 +79,15 @@ It runs at http://localhost:5173. The backend must be running too (see `../backe
 
 The browser takes up to 100 files at a time, each under 25 MB. To change one file, open it on GitHub and click the ✏️ pencil.
 
-## Live link for free (Netlify)
+## Live link for free (Vercel)
 
-The repo has a `netlify.toml` file, so Netlify sets up the build by itself.
+Live at **https://neuroscan-six.vercel.app**. The `vercel.json` file in this folder makes page refreshes work with React Router.
 
-1. Sign up at **netlify.com** with GitHub.
-2. **Add new site → Import an existing project → GitHub**, then pick **neuroscan**.
-3. Leave the build settings as they are (base `frontend`, command `npm run build`, publish `frontend/dist`).
-4. Add the environment variable `VITE_API_URL` = `https://<username>.pythonanywhere.com/api` (the backend's address, ending in `/api`).
-5. Click **Deploy**. You get a link like `https://neuroscan-xxxx.netlify.app`. You can rename it under **Site configuration → Change site name**.
-6. Put that link in the backend's WSGI file on PythonAnywhere (`FRONTEND_URL`), then click **Reload** there. Otherwise the browser blocks the API calls (CORS).
+To set it up again:
+1. Sign up at **vercel.com** (Hobby plan) with GitHub, then click **Add New → Project** and import **neuroscan**.
+2. Set **Root Directory** to `frontend`. The framework (Vite) is detected automatically.
+3. Add the environment variable `VITE_API_URL` = `https://obil2.pythonanywhere.com/api`.
+4. Click **Deploy**.
+5. If the site's address changes, put the new address in the backend's WSGI file on PythonAnywhere (`FRONTEND_URL`) and click **Reload** there. Otherwise the browser blocks the API calls (CORS).
 
-If you change `VITE_API_URL` later, redeploy with **Deploys → Trigger deploy → Clear cache and deploy site**.
+Every push to GitHub redeploys the site automatically.
