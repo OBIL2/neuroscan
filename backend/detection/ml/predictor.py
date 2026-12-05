@@ -93,14 +93,88 @@ def _classify_and_gradcam(conv: np.ndarray, want_cam: bool):
     return probs, idx, cam.astype(np.float32)
 
 
+NOT_MRI_MESSAGE = "This does not look like a brain MRI. Please upload a grayscale brain MRI scan."
+
+
+def mri_check(rgb: np.ndarray):
+    """Decide if an image looks like a brain MRI. Returns (ok, reason).
+
+    A brain MRI is grayscale and shows one oval head, roughly centred, on a
+    dark background, with brain texture inside. Photos, screenshots,
+    documents, plain shapes and blank images fail at least one of these.
+    """
+    h, w = rgb.shape[:2]
+    if min(h, w) < 64:
+        return False, "image too small"
+    scale = 256 / max(h, w)
+    rgb = cv2.resize(rgb, (max(1, round(w * scale)), max(1, round(h * scale))), interpolation=cv2.INTER_AREA)
+    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    H, W = gray.shape
+
+    # 1. Grayscale (MRIs have no colour).
+    color = float(np.mean(rgb.max(axis=2).astype(np.int16) - rgb.min(axis=2)))
+    if color > 15:
+        return False, "colour image"
+
+    # 2. Split head from background. The cut-off adapts to the image's brightness.
+    otsu, _ = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    cut = float(np.clip(otsu * 0.4, 12, 60))
+    if gray.std() < 5:
+        return False, "blank image"
+    if gray.max() < 40 or otsu < 20:
+        return False, "image too dark"
+    dark = float((gray < cut).mean())
+    if not 0.12 <= dark <= 0.85:
+        return False, "no dark background around the head"
+
+    # 3. The edges of the picture should be mostly background.
+    k = max(2, int(0.04 * min(H, W)))
+    border = np.concatenate([gray[:k].ravel(), gray[-k:].ravel(), gray[:, :k].ravel(), gray[:, -k:].ravel()])
+    if (border < max(cut, 40)).mean() < 0.45:
+        return False, "picture edges are not dark"
+
+    # 4. One big, solid, oval, centred object (the head).
+    fg = np.uint8(gray >= cut) * 255
+    fg = cv2.morphologyEx(fg, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+    contours, _ = cv2.findContours(fg, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    if not contours:
+        return False, "no head shape found"
+    head = max(contours, key=cv2.contourArea)
+    area = cv2.contourArea(head)
+    if not 0.15 <= area / (H * W) <= 0.92:
+        return False, "no head-sized shape"
+    others = sum(cv2.contourArea(c) for c in contours) - area
+    if others > 0.25 * area:
+        return False, "several separate objects"
+    if area / max(1.0, cv2.contourArea(cv2.convexHull(head))) < 0.85 or len(head) < 5:
+        return False, "shape is not a head outline"
+    (cx, cy), (ax1, ax2), _ = cv2.fitEllipse(head)
+    oval_fit = area / max(1.0, np.pi * ax1 * ax2 / 4)
+    aspect = min(ax1, ax2) / max(ax1, ax2, 1e-6)
+    if not 0.85 <= oval_fit <= 1.15 or aspect < 0.55:
+        return False, "shape is not oval like a head"
+    if np.hypot((cx - W / 2) / W, (cy - H / 2) / H) > 0.25:
+        return False, "head is not centred"
+
+    # 5. Brain texture inside the head (not a flat or empty shape).
+    mask = np.zeros_like(gray)
+    cv2.drawContours(mask, [head], -1, 1, cv2.FILLED)
+    inner = cv2.erode(mask, np.ones((9, 9), np.uint8)).astype(bool)
+    if inner.sum() < 500:
+        return False, "no head shape found"
+    lo, hi = np.percentile(gray[inner], [1, 99])
+    if hi - lo < 30:
+        return False, "no detail inside the shape"
+    norm = np.clip((gray.astype(np.float32) - lo) * 255.0 / (hi - lo), 0, 255).astype(np.uint8)
+    texture = float(norm[inner].std())
+    edges = float((cv2.Canny(norm, 60, 150) > 0)[inner].mean())
+    if texture < 30 or edges < 0.05:
+        return False, "no brain-like detail inside"
+    return True, "ok"
+
+
 def looks_like_mri(rgb: np.ndarray) -> bool:
-    """Same check as the old app: mostly grayscale, with a dark background."""
-    small = cv2.resize(rgb, (100, 100)).astype(np.float32)
-    color_diff = np.mean(small.max(axis=2) - small.min(axis=2))
-    if color_diff > 15.0:
-        return False
-    dark_ratio = np.sum(small < 20) / small.size
-    return dark_ratio >= 0.10
+    return mri_check(rgb)[0]
 
 
 def brain_mask(original_bgr: np.ndarray) -> np.ndarray:
@@ -165,7 +239,7 @@ def analyze(image_bytes: bytes) -> dict:
     if not looks_like_mri(rgb):
         return {
             "status": "invalid_image",
-            "message": "This does not look like a brain MRI. Please upload a grayscale MRI scan.",
+            "message": NOT_MRI_MESSAGE,
         }
 
     x = np.expand_dims(cv2.resize(rgb, IMG_SIZE).astype(np.float32) / 255.0, 0)
