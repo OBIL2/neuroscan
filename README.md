@@ -47,8 +47,40 @@ render.yaml optional free deployment of the backend (Render)
 
 ## Running it
 
-1. Backend: follow `backend/README.md`, section 1. It runs at http://localhost:8000
-2. Frontend: follow `frontend/README.md`. It runs at http://localhost:5173
+You need two terminals: one in the `backend` folder and one in the `frontend` folder. Keep both running.
+
+### Backend terminal (inside `backend/`)
+
+First time only:
+```
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py createsuperuser
+```
+
+Every time:
+```
+venv\Scripts\activate
+python manage.py runserver
+```
+The API runs at http://127.0.0.1:8000/api/. Check it at http://127.0.0.1:8000/api/health/.
+
+### Frontend terminal (inside `frontend/`)
+
+First time only:
+```
+npm install
+```
+
+Every time:
+```
+npm run dev
+```
+Open http://localhost:5173 in the browser.
+
+On Mac/Linux, use `python3` and `source venv/bin/activate` instead.
 
 ## Screenshots
 
