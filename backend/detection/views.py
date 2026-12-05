@@ -1,5 +1,6 @@
 import re
 
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.db.models import Avg, Count
 from django.http import Http404, HttpResponse
@@ -54,6 +55,14 @@ def clean_details(data, partial):
     return values, errors
 
 
+def absolute_url(request, path):
+    """Full link to a path. Always https on the live site, so images load on https pages."""
+    url = request.build_absolute_uri(path)
+    if not settings.DEBUG and url.startswith("http://"):
+        url = "https://" + url[len("http://"):]
+    return url
+
+
 def scan_to_json(scan, request):
     return {
         "id": scan.id,
@@ -65,8 +74,8 @@ def scan_to_json(scan, request):
         "confidence": scan.confidence,
         "description": CLASS_INFO.get(scan.prediction, ""),
         "probabilities": scan.probabilities,
-        "original": request.build_absolute_uri(f"/api/images/{scan.id}/{scan.image_key}/original.jpg"),
-        "heatmap": request.build_absolute_uri(f"/api/images/{scan.id}/{scan.image_key}/heatmap.jpg"),
+        "original": absolute_url(request, f"/api/images/{scan.id}/{scan.image_key}/original.jpg"),
+        "heatmap": absolute_url(request, f"/api/images/{scan.id}/{scan.image_key}/heatmap.jpg"),
     }
 
 

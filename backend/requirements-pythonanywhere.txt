@@ -1,0 +1,10 @@
+# Smaller package list for PythonAnywhere (uses SQLite, no extra server needed).
+django>=5.0
+djangorestframework>=3.15
+djangorestframework-simplejwt>=5.3
+django-cors-headers>=4.3
+ai-edge-litert>=1.2
+numpy
+opencv-python-headless
+dj-database-url>=2.1
+whitenoise>=6.6

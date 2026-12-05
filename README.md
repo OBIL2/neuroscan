@@ -42,7 +42,8 @@ A user signs up, logs in and uploads a brain MRI. The app shows the tumor type (
 ```
 backend/    Django REST API + AI model   -> see backend/README.md
 frontend/   React app                    -> see frontend/README.md
-render.yaml optional free deployment of the backend (Render)
+netlify.toml frontend hosting settings (Netlify)
+render.yaml optional backend hosting on Render
 ```
 
 ## Running it
@@ -81,6 +82,11 @@ npm run dev
 Open http://localhost:5173 in the browser.
 
 On Mac/Linux, use `python3` and `source venv/bin/activate` instead.
+
+## Live link
+
+- Frontend: Netlify (free). Steps are in `frontend/README.md`.
+- Backend: PythonAnywhere (free, no card, SQLite). Steps are in `backend/README.md`, section 5.
 
 ## Screenshots
 

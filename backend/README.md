@@ -215,28 +215,57 @@ The lightweight model gives the same predictions and heatmaps as the original `.
 
 ---
 
-**Database:** locally the backend uses **SQLite** (`db.sqlite3`), as the course requires. Online, Render uses Postgres, because its free plan wipes the disk on restart and would erase an SQLite file. The code is the same; only the `DATABASE_URL` setting changes.
+**Database:** locally the backend uses **SQLite** (`db.sqlite3`), as the course requires. The live site on PythonAnywhere uses SQLite too. (Only the optional Render setup uses Postgres, because Render's free plan wipes its disk on restart.)
 
 ---
 
-## 5. Deploying for free (Render)
+## 5. Live link for free (PythonAnywhere, no card needed)
 
-The repo has a `render.yaml` file at the top level. It sets up the API and a free Postgres database.
+The backend runs on PythonAnywhere's free plan at `https://<username>.pythonanywhere.com`, using SQLite. The frontend goes on Netlify (see `frontend/README.md`).
 
-1. Sign up at **render.com** with your GitHub account.
-2. Click **New → Blueprint** and pick the **neuroscan** repo.
-3. Render asks for three values:
-   - `ADMIN_USERNAME` and `ADMIN_PASSWORD`: your login for `/admin`
-   - `CORS_ALLOWED_ORIGINS`: the frontend's address, such as `https://neuroscan.vercel.app`. Leave it empty until the frontend is deployed, then fill it in under **Environment**.
-4. Click **Apply**. The first build takes a few minutes.
-5. When it's done, open `https://<your-service>.onrender.com/api/health/`. It should show `{"status": "ok"}`.
+**A. Create the account**
+1. Sign up at **pythonanywhere.com** with a free **Beginner** account. Your username becomes your address, e.g. `obil2` gives `https://obil2.pythonanywhere.com`.
+2. Confirm your email.
 
-The API address for the frontend is then `https://<your-service>.onrender.com/api`.
+**B. Get the code and install (Bash console)**
 
-**Free-tier notes:**
-- The server sleeps after 15 minutes without visitors. The next request takes about a minute to wake it up, so open the site a minute before you demo it.
-- Render may ask for a card to verify the account. If it does and you can't add one, demo from your laptop instead.
-- Free Render databases can expire after a while. Check the database page in Render for its date, and recreate it before grading if needed.
+Open **Consoles → Bash** and run:
+```
+git clone --depth 1 https://github.com/OBIL2/neuroscan.git
+rm -rf neuroscan/.git neuroscan/backend/detection/ml/neuro_model.h5
+cd neuroscan/backend
+pip3.12 install --user --no-cache-dir -r requirements-pythonanywhere.txt
+python3.12 manage.py migrate
+python3.12 manage.py collectstatic --noinput
+python3.12 manage.py createsuperuser
+```
+The second line deletes files the server doesn't need, to stay under the free 512 MB. If `pip3.12` isn't found, use `pip3.13` and `python3.13` everywhere, and pick 3.13 in step C.
+
+**C. Create the web app (Web tab)**
+1. **Add a new web app → Next → Manual configuration** (not "Django") **→ Python 3.12 → Next**.
+2. Under **Code**, set both **Source code** and **Working directory** to `/home/<username>/neuroscan/backend`.
+3. Click the **WSGI configuration file** link. Delete everything in it, paste in the contents of `backend/pythonanywhere_wsgi.py`, change the 3 lines marked `CHANGE ME`, and click **Save**.
+4. Under **Static files**, add URL `/static/` with directory `/home/<username>/neuroscan/backend/staticfiles`.
+5. Under **Security**, turn **Force HTTPS** on.
+6. Click the green **Reload** button at the top.
+7. Open `https://<username>.pythonanywhere.com/api/health/`. It should show `{"status": "ok"}`.
+
+**D. Keep it running**
+
+Free web apps switch off after a month. Once a month, open the **Web** tab and click **Run until 1 month from today**.
+
+**E. Update after code changes on GitHub**
+
+In a Bash console:
+```
+cd ~ && git clone --depth 1 https://github.com/OBIL2/neuroscan.git neuroscan_new
+rm -rf neuroscan_new/.git neuroscan_new/backend/detection/ml/neuro_model.h5
+cp neuroscan/backend/db.sqlite3 neuroscan_new/backend/ && rm -rf neuroscan && mv neuroscan_new neuroscan
+cd neuroscan/backend && python3.12 manage.py migrate && python3.12 manage.py collectstatic --noinput
+```
+Then click **Reload** on the Web tab. Your users and scans are kept, because the database file is copied across.
+
+**Other option:** `render.yaml` deploys to Render instead, but Render may ask for a card to verify the account.
 
 Tested with all 8 demo images: every one was classified correctly.
 
