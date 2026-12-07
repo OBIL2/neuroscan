@@ -95,7 +95,58 @@ Create an account on the live site to try it; each user only sees their own scan
 
 ## Screenshots
 
-*(To be added: login, dashboard, upload, result with heatmap, edit, history, mobile view.)*
+Taken from the live site, https://neuroscan-six.vercel.app.
+
+### 1. Sign in
+User authentication with JWT. New users can create an account from the same page.
+
+![Sign in](screenshots/01-login.png)
+
+### 2. Dashboard
+The landing page after signing in, with navigation to History and Model & Method.
+
+![Dashboard](screenshots/02-dashboard.png)
+
+### 3. Upload a brain MRI
+File upload with an image preview, plus an optional patient name and notes. The form is validated before sending.
+
+![Upload](screenshots/03-upload.png)
+
+### 4. Result: Pituitary Tumor (98.3%)
+The original MRI next to the Grad-CAM heatmap, with the predicted class, confidence and description.
+
+![Pituitary result](screenshots/04-result-pituitary.png)
+
+### 5. Class probabilities and scan details
+A score bar for each of the 4 classes, and the saved patient details with **Edit details** (Update) and **Delete scan** (Delete).
+
+![Pituitary details](screenshots/05-result-pituitary-details.png)
+
+### 6. Result: Glioma (99.2%)
+
+![Glioma result](screenshots/06-result-glioma.png)
+
+![Glioma details](screenshots/07-result-glioma-details.png)
+
+### 7. Scan history
+Every saved scan for the signed-in user, newest first (Read). Each user only sees their own scans.
+
+![History](screenshots/08-history.png)
+
+### 8. Model & Method
+How the model works: VGG16, training data, the steps from image to prediction, and how to read the result.
+
+![Model and method](screenshots/09-model-and-method.png)
+
+### 9. Error handling: not a brain MRI
+Uploading an image that isn't a brain MRI shows a clear error, and nothing is saved.
+
+![Not an MRI](screenshots/10-not-an-mri.png)
+
+### 10. Responsive design: mobile view
+The live site on a phone.
+
+<img src="screenshots/11-mobile.png" alt="Mobile view" width="320">
 
 ---
 
